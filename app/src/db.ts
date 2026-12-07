@@ -231,6 +231,28 @@ export async function sendReports(): Promise<number | null> {
   }
 }
 
+/**
+ * まだ送っていない報告を、文章にして共有する（公開版や Mac が止まっているとき用）。
+ * 共有シートが使えなければクリップボードにコピーする。共有できたら件数、やめたら null
+ */
+export async function shareReports(): Promise<number | null> {
+  const pending = (await db.reports.toArray()).filter((r) => !r.sent).sort((a, b) => a.at - b.at);
+  if (pending.length === 0) return 0;
+  const lines = pending.map((r) => {
+    const sub = r.cardId.match(/-([ab])$/)?.[1];
+    return `・${r.subject} ${r.exam} 問${r.number}${sub ? `(${sub})` : ''}: ${r.reason}${r.memo ? `／${r.memo}` : ''}（id: ${r.cardId}）`;
+  });
+  const text = `電験語呂の問題報告（${pending.length}件）\n${lines.join('\n')}`;
+  try {
+    if (navigator.share) await navigator.share({ title: '電験語呂の問題報告', text });
+    else await navigator.clipboard.writeText(text);
+  } catch {
+    return null;   // 共有シートを閉じた
+  }
+  await db.reports.bulkPut(pending.map((r) => ({ ...r, sent: true })));
+  return pending.length;
+}
+
 // ---- 学習記録のバックアップ ----
 interface Backup { app: 'denken-goro'; version: 1; exportedAt: string; reviews: ReviewLog[]; stats: CardStat[]; reports: Report[]; tags?: CardTag[]; mockExams?: { at: number }[] }
 

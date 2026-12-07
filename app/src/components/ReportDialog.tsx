@@ -12,7 +12,7 @@ export function ReportDialog({ card, onClose }: { card: Card; onClose: (msg?: st
   const submit = async () => {
     setBusy(true);
     const sent = await addReport(card, reason, memo.trim());
-    onClose(sent == null ? '報告を保存しました（Mac につないだときに送ります）' : '報告を Mac に送りました');
+    onClose(sent == null ? '報告を保存しました（ホームの「報告を共有する」でまとめて送れます）' : '報告を Mac に送りました');
   };
 
   return (

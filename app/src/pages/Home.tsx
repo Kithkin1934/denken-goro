@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db, calcIds, studyStreak, exportBackup, importBackup, importPackage, newStartedToday, sendReports } from '../db';
+import { db, calcIds, studyStreak, exportBackup, importBackup, importPackage, newStartedToday, sendReports, shareReports } from '../db';
 import { SUBJECTS } from '../types';
 import { daysUntil, getExamDates, getNewPerDay, isDueNow, retrievability, setExamDate, setNewPerDay } from '../srs';
 import { go } from '../App';
@@ -108,9 +108,12 @@ export default function Home() {
   };
 
   const unsent = useLiveQuery(async () => (await db.reports.toArray()).filter((r) => !r.sent).length, []);
+  // 報告を送る: Mac の開発サーバーで開いていれば Mac へ直接。だめなら文章にして共有（Claude に貼る・Mac へ AirDrop）
   const resend = async () => {
-    const n = await sendReports();
-    setMsg(n == null ? 'Mac に送れませんでした（Mac の開発サーバーにつないで開いてください）' : `報告を ${n} 件 Mac に送りました`);
+    const direct = import.meta.env.DEV ? await sendReports() : null;
+    if (direct != null) { setMsg(`報告を ${direct} 件 Mac に送りました`); return; }
+    const n = await shareReports();
+    if (n != null) setMsg(`報告を ${n} 件共有しました。共有した文を Claude とのチャットに貼ってください`);
   };
 
   const subjects = summary?.subjects;
@@ -213,8 +216,8 @@ export default function Home() {
       </div>
       {!!unsent && (
         <div className="panel row">
-          <span>Mac に送っていない報告が {unsent} 件あります</span>
-          <button onClick={resend}>Mac に送る</button>
+          <span>まだ送っていない報告が {unsent} 件あります</span>
+          <button onClick={resend}>{import.meta.env.DEV ? 'Mac に送る' : '報告を共有する'}</button>
         </div>
       )}
       {msg && <p className="msg">{msg}</p>}
