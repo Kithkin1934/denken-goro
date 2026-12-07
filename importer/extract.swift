@@ -267,6 +267,13 @@ func matchPages(goro: [PageData], orig: [PageData]) -> [Int?] {
         }
         if let b = best, b.1 >= 0.6 { result.append(b.0); last = b.0 } else { result.append(nil) }
     }
+    // 書き込みや絵が多くて対応が取れなかったページ: 前後の対応ページの間にちょうど収まるなら、その間のページとみなす
+    // （自分で足したページがあると数が合わないので、そのときは埋めない）
+    for i in result.indices where result[i] == nil {
+        guard let p = (0..<i).last(where: { result[$0] != nil }), let a = result[p],
+              let n = ((i + 1)..<result.count).first(where: { result[$0] != nil }), let b = result[n] else { continue }
+        if b - a == n - p { result[i] = a + (i - p) }
+    }
     return result
 }
 
