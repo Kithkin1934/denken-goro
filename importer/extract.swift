@@ -379,6 +379,11 @@ func findHeaders(_ pages: [PageData], multiYear: Bool, lastNumber: Int) -> (head
     out = fixed
 
     // 最後の問題の見出しが読めなかった場合（例: 斜線がかかった問18）: 後ろのページの上端の行を見出しとみなす
+    // まず、番号だけ読めなかった見出しの候補（例: 「問18 30件分」が「問1830件分」になる）があればそれを使う
+    if !multiYear, let last = out.last, last.number == lastNumber - 1,
+       let c = cands.first(where: { $0.number < 0 && $0.page > last.page && abs($0.box.minX - modeX) < 30 }) {
+        out.append(Header(page: c.page, number: lastNumber, box: c.box, confident: false))
+    }
     if !multiYear, let last = out.last, last.number == lastNumber - 1, last.page + 1 < pages.count {
         for pi in (last.page + 1)..<pages.count {
             let p = pages[pi]
