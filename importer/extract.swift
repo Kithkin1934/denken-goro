@@ -581,21 +581,37 @@ func process(_ ex: ExamFiles, outRoot: URL) {
         var answers: [Int?] = []
         var cands: [[Int]] = []
         for s in sets {
-            var hit = Set<Int>()
             // 印ごとに、いちばん近い選択肢番号を1つだけ選ぶ（下線は番号のすぐ下、蛍光ペンは番号に重なる）
-            for (mk, pi) in marks {
-                var best: (n: Int, d: CGFloat)? = nil
-                for m in s where m.page == pi {
-                    let mb = m.box
-                    let hOverlap = mk.maxX >= mb.minX - 2 && mk.minX <= mb.maxX + 2
-                    let startsHere = mk.minX >= mb.minX - 30
-                    guard hOverlap && startsHere else { continue }
-                    let markMid = mk.height > 6 ? mk.midY : mk.maxY  // 線は上端、面は中心
-                    let d = mb.midY - markMid                         // 正 = 印が番号より下
-                    guard d > -mb.height * 0.6 && d < mb.height * 0.5 + 12 else { continue }
-                    if best == nil || abs(d) < abs(best!.d) { best = (m.n, d) }
+            func hits(reach: CGFloat, flatOnly: Bool) -> Set<Int> {
+                var hit = Set<Int>()
+                for (mk, pi) in marks {
+                    // 縦に長い線（説明への引き出し線など）は正解の印ではない
+                    if mk.height > 40 && mk.height > mk.width * 1.5 { continue }
+                    if flatOnly && (mk.height > 10 || mk.width < 12) { continue }
+                    var best: (n: Int, d: CGFloat)? = nil
+                    for m in s where m.page == pi {
+                        let mb = m.box
+                        let hOverlap = mk.maxX >= mb.minX - 2 && mk.minX <= mb.maxX + 2
+                        let startsHere = mk.minX >= mb.minX - 30
+                        guard hOverlap && startsHere else { continue }
+                        let markMid = mk.height > 6 ? mk.midY : mk.maxY  // 線は上端、面は中心
+                        let d = mb.midY - markMid                         // 正 = 印が番号より下
+                        guard d > -mb.height * 0.6 && d < mb.height * 0.5 + reach else { continue }
+                        if best == nil || abs(d) < abs(best!.d) { best = (m.n, d) }
+                    }
+                    if let b = best { hit.insert(b.n) }
                 }
-                if let b = best { hit.insert(b.n) }
+                return hit
+            }
+            var hit = hits(reach: 12, flatOnly: false)
+            // 見つからないときだけ、番号から少し離れた下線も見る
+            if hit.isEmpty { hit = hits(reach: 22, flatOnly: true) }
+            // CHECK=1 のとき、番号と印の位置を書き出す（正解の読み違いを調べるため）
+            if ProcessInfo.processInfo.environment["CHECK"] != nil {
+                let r = { (b: CGRect) in "\(Int(b.minX)),\(Int(b.minY)),\(Int(b.width)),\(Int(b.height))" }
+                let pagesUsed = Set(s.map(\.page))
+                print("CHECK\t\(qid)\t\(answers.count)\t" + s.map { "\($0.n)@\($0.page)@\(r($0.box))" }.joined(separator: " ")
+                    + "\t" + marks.filter { pagesUsed.contains($0.1) }.map { "\($0.1)@\(r($0.0))" }.joined(separator: " "))
             }
             // 同じ行に複数の選択肢がある場合、線が1つの番号だけにかかるように絞る
             let c = hit.sorted()
