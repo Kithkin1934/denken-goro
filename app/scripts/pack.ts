@@ -6,10 +6,10 @@ import { zipSync, strToU8 } from 'fflate';
 import type { Card, ExamReview, ExtractExam, PackManifest, PackPiece } from '../src/types';
 import { SUBJECTS, subLabel, isExcluded } from '../src/types';
 
-/** 複数年度が1ファイルの回（例: H15-20）は、区切りごとに年度名を付ける */
+/** 複数年度が1ファイルの回（例: H15-20）は、区切りごとに年度名を付ける。中身は新しい年度から並んでいる */
 function examLabel(exam: string, segment: number): string {
   const m = exam.match(/^([HR])(\d+)-(\d+)$/);
-  return m ? `${m[1]}${Number(m[2]) + segment}` : exam;
+  return m ? `${m[1]}${Number(m[3]) - segment}` : exam;
 }
 
 export interface PackResult { zip: Uint8Array; cards: number; skipped: number; exams: number; fileName: string }
