@@ -176,7 +176,7 @@ export async function buildQueue(subject: string | null, max: number, mode: Queu
     const due = seen.filter((x) => isDueNow(x.s, x.due, now)).sort((a, b) => a.r - b.r).map((x) => x.c);
     // 新しい問題の1日の上限は科目ごと。計算問題は自分で選んだ少数なので上限をかけない
     const newLeft = kind === 'calc' ? Infinity
-      : subject ? Math.max(0, getNewPerDay() - newStartedToday(statList, calc, subject))
+      : subject ? Math.max(0, getNewPerDay(subject) - newStartedToday(statList, calc, subject))
       : 0;
     const take = due.slice(0, max);
     return [...take, ...fresh.slice(0, Math.min(newLeft, max - take.length))];

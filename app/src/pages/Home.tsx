@@ -13,7 +13,7 @@ export default function Home() {
   const backupRef = useRef<HTMLInputElement>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [count, setCount] = useState(20);
-  const [newPerDay, setNpd] = useState(getNewPerDay());
+  const [newPerDay, setNpd] = useState<Record<string, number>>(() => Object.fromEntries(SUBJECTS.map((s) => [s, getNewPerDay(s)])));
   const [examDates, setExamDates] = useState(getExamDates());
 
   const summary = useLiveQuery(async () => {
@@ -42,7 +42,7 @@ export default function Home() {
       }
       return {
         subject, total: cs.length, exams: new Set(cs.map((c) => c.exam)).size, tried, due,
-        newToday: Math.min(fresh, Math.max(0, newPerDay - newStartedToday(statList, calc, subject))),
+        newToday: Math.min(fresh, Math.max(0, newPerDay[subject] - newStartedToday(statList, calc, subject))),
         plan: planFor(cs.length - calcTotal, firstAts, examDates[subject], now), late,
         calcTotal, calcDue,   // 計算問題（語呂の復習とは別枠）
         rate: attempts ? corrects / attempts : null,
@@ -125,7 +125,7 @@ export default function Home() {
 
   const subjects = summary?.subjects;
   const total = subjects?.reduce((a, s) => a + s.total, 0) ?? 0;
-  const changeNewPerDay = (n: number) => { setNewPerDay(n); setNpd(n); };
+  const changeNewPerDay = (subject: string, n: number) => { setNewPerDay(subject, n); setNpd((p) => ({ ...p, [subject]: n })); };
 
   return (
     <div className="page">
@@ -156,7 +156,7 @@ export default function Home() {
               <div><b>{s.retention == null ? '—' : `${Math.round(s.retention * 100)}%`}</b><span>定着度</span></div>
               <div><b>{s.rate == null ? '—' : `${Math.round(s.rate * 100)}%`}</b><span>正答率</span></div>
             </div>
-            {s.plan && <PlanLine plan={s.plan} late={s.late} newPerDay={newPerDay} />}
+            {s.plan && <PlanLine plan={s.plan} late={s.late} newPerDay={newPerDay[s.subject]} />}
             <div className="subject-btns">
               {s.due + s.newToday > 0 || !s.total
                 ? <button className="primary" disabled={!s.total} onClick={() => go(`/practice?subject=${s.subject}&n=${count}`)}>
@@ -188,10 +188,17 @@ export default function Home() {
           </div>
         </div>
         <div className="row">
-          <span>1日に新しく解く問題（科目ごと）</span>
-          <div className="seg">
-            {[5, 10, 20, 30].map((n) => (
-              <button key={n} className={n === newPerDay ? 'on' : ''} onClick={() => changeNewPerDay(n)}>{n}問</button>
+          <span>1日に新しく解く問題</span>
+          <div className="new-per-day">
+            {SUBJECTS.map((sub) => (
+              <div key={sub}>
+                <span>{sub}</span>
+                <div className="seg">
+                  {[5, 10, 15, 20, 30].map((n) => (
+                    <button key={n} className={n === newPerDay[sub] ? 'on' : ''} onClick={() => changeNewPerDay(sub, n)}>{n}問</button>
+                  ))}
+                </div>
+              </div>
             ))}
           </div>
         </div>

@@ -107,10 +107,15 @@ export function dueLabel(due: number, now = Date.now()): string {
   return `${d.getMonth() + 1}/${d.getDate()}`;
 }
 
-// 1日に新しく出す問題の数（設定）
+// 1日に新しく出す問題の数（科目ごとの設定）。まだ決めていない科目は、以前の全科目共通の設定を引き継ぐ
 const NEW_KEY = 'newPerDay';
-export const getNewPerDay = () => Number(localStorage.getItem(NEW_KEY) ?? 10);
-export const setNewPerDay = (n: number) => localStorage.setItem(NEW_KEY, String(n));
+const NEW_BY_SUBJECT_KEY = 'newPerDayBySubject';
+const readNewBySubject = (): Record<string, number> => {
+  try { return JSON.parse(localStorage.getItem(NEW_BY_SUBJECT_KEY) ?? '{}') ?? {}; } catch { return {}; }
+};
+export const getNewPerDay = (subject: string): number => readNewBySubject()[subject] ?? Number(localStorage.getItem(NEW_KEY) ?? 10);
+export const setNewPerDay = (subject: string, n: number) =>
+  localStorage.setItem(NEW_BY_SUBJECT_KEY, JSON.stringify({ ...readNewBySubject(), [subject]: n }));
 
 /** 回の並び順（平成→令和、年、上期→下期） */
 export function examSortKeyOf(exam: string): number {
