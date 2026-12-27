@@ -1,7 +1,7 @@
 import Dexie, { type EntityTable } from 'dexie';
 import { unzipSync, strFromU8 } from 'fflate';
 import type { Card, PackManifest, Report } from './types';
-import { endOfToday, examSortKeyOf, getNewPerDay, isDueNow, ratingFor, retrievability, review, startOfToday, type RatingName, type SrsState } from './srs';
+import { effectiveDue, endOfToday, examSortKeyOf, getExamDates, getNewPerDay, isDueNow, ratingFor, retrievability, review, startOfToday, type RatingName, type SrsState } from './srs';
 
 export interface ImageRow { path: string; blob: Blob }
 
@@ -162,14 +162,18 @@ export async function buildQueue(subject: string | null, max: number, mode: Queu
   const statList = await db.stats.toArray();
   const stats = new Map(statList.map((s) => [s.cardId, s]));
   const now = Date.now(), end = endOfToday();
+  const examDates = getExamDates();
   // 新しい問題は、新しい回から順に（本番に近い傾向から覚える）。同じ回の中は問番号順
   const fresh = cards.filter((c) => !stats.get(c.id)?.srs)
     .sort((a, b) => examSortKeyOf(b.exam) - examSortKeyOf(a.exam) || a.subject.localeCompare(b.subject) || a.number - b.number || (a.sub ?? '').localeCompare(b.sub ?? ''));
   const seen = cards.filter((c) => stats.get(c.id)?.srs)
-    .map((c) => ({ c, s: stats.get(c.id)!.srs!, r: retrievability(stats.get(c.id)!.srs, now) }));
+    .map((c) => {
+      const s = stats.get(c.id)!.srs!;
+      return { c, s, due: effectiveDue(s, c.id, examDates[c.subject], now), r: retrievability(s, now) };
+    });
 
   if (mode === 'today') {
-    const due = seen.filter((x) => isDueNow(x.s, now)).sort((a, b) => a.r - b.r).map((x) => x.c);
+    const due = seen.filter((x) => isDueNow(x.s, x.due, now)).sort((a, b) => a.r - b.r).map((x) => x.c);
     // 新しい問題の1日の上限は科目ごと。計算問題は自分で選んだ少数なので上限をかけない
     const newLeft = kind === 'calc' ? Infinity
       : subject ? Math.max(0, getNewPerDay() - newStartedToday(statList, calc, subject))
@@ -185,7 +189,7 @@ export async function buildQueue(subject: string | null, max: number, mode: Queu
       .slice(0, max).map((x) => x.c);
   }
   // extra: 新しい問題と、忘れかけている問題を交互に
-  const weak = seen.filter((x) => x.s.due > end).sort((a, b) => a.r - b.r).map((x) => x.c);
+  const weak = seen.filter((x) => x.due > end).sort((a, b) => a.r - b.r).map((x) => x.c);
   const out: Card[] = [];
   for (let i = 0; out.length < max && (i < weak.length || i < fresh.length); i++) {
     if (i < weak.length) out.push(weak[i]);

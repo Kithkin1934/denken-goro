@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, calcIds, studyStreak, exportBackup, importBackup, importPackage, newStartedToday, sendReports, shareReports } from '../db';
 import { SUBJECTS } from '../types';
-import { daysUntil, getExamDates, getNewPerDay, isDueNow, retrievability, setExamDate, setNewPerDay } from '../srs';
+import { daysUntil, effectiveDue, FINAL_DAYS, getExamDates, getNewPerDay, isDueNow, planFor, retrievability, setExamDate, setNewPerDay, startOfToday, type Plan } from '../srs';
 import { go } from '../App';
 import { StatsSection } from './Stats';
 
@@ -24,26 +24,33 @@ export default function Home() {
     const now = Date.now();
     const subjects = SUBJECTS.map((subject) => {
       const cs = cards.filter((c) => c.subject === subject);
-      let tried = 0, attempts = 0, corrects = 0, due = 0, fresh = 0, rSum = 0, calcTotal = 0, calcDue = 0;
+      let tried = 0, attempts = 0, corrects = 0, due = 0, fresh = 0, rSum = 0, calcTotal = 0, calcDue = 0, late = 0;
+      const firstAts: number[] = [];   // 語呂の問題を初めて解いた日時（進み具合の試算用）
       for (const c of cs) {
         const s = stats.get(c.id);
         const isCalc = calc.has(c.id);
-        if (isCalc) { calcTotal++; if (!s?.srs || isDueNow(s.srs, now)) calcDue++; }
+        const next = s?.srs ? effectiveDue(s.srs, c.id, examDates[subject], now) : 0;
+        if (isCalc) { calcTotal++; if (!s?.srs || isDueNow(s.srs, next, now)) calcDue++; }
         if (!s?.srs) { if (!isCalc) fresh++; continue; }
         tried++; attempts += s.attempts; corrects += s.corrects;
-        if (isDueNow(s.srs, now) && !isCalc) due++;
+        if (!isCalc) {
+          firstAts.push(s.firstAt ?? s.lastAt);
+          if (isDueNow(s.srs, next, now)) due++;
+          if (next < startOfToday(now)) late++;
+        }
         rSum += retrievability(s.srs, now);
       }
       return {
         subject, total: cs.length, exams: new Set(cs.map((c) => c.exam)).size, tried, due,
         newToday: Math.min(fresh, Math.max(0, newPerDay - newStartedToday(statList, calc, subject))),
+        plan: planFor(cs.length - calcTotal, firstAts, examDates[subject], now), late,
         calcTotal, calcDue,   // 計算問題（語呂の復習とは別枠）
         rate: attempts ? corrects / attempts : null,
         retention: tried ? rSum / tried : null,   // 解いたことのある問題の、今の平均の思い出せる確率
       };
     });
     return { subjects };
-  }, [newPerDay]);
+  }, [newPerDay, examDates]);
 
   const today = useLiveQuery(async () => {
     const start = new Date(); start.setHours(0, 0, 0, 0);
@@ -149,6 +156,7 @@ export default function Home() {
               <div><b>{s.retention == null ? '—' : `${Math.round(s.retention * 100)}%`}</b><span>定着度</span></div>
               <div><b>{s.rate == null ? '—' : `${Math.round(s.rate * 100)}%`}</b><span>正答率</span></div>
             </div>
+            {s.plan && <PlanLine plan={s.plan} late={s.late} newPerDay={newPerDay} />}
             <div className="subject-btns">
               {s.due + s.newToday > 0 || !s.total
                 ? <button className="primary" disabled={!s.total} onClick={() => go(`/practice?subject=${s.subject}&n=${count}`)}>
@@ -197,7 +205,7 @@ export default function Home() {
             ))}
           </div>
         </div>
-        <p className="muted small">忘れかけた頃（思い出せる確率が約90%まで下がった頃）に、もう一度出題します。</p>
+        <p className="muted small">忘れかけた頃（思い出せる確率が約90%まで下がった頃）に、もう一度出題します。次が試験日より後になる問題は、試験前の{FINAL_DAYS}日間に前倒しします。</p>
       </div>
 
       <div className="panel row">
@@ -234,5 +242,34 @@ function Countdown({ date }: { date?: string }) {
     <span className={`countdown${d <= 14 ? ' soon' : ''}`}>
       {d === 0 ? '今日が試験日' : <>試験まで <b>{d}</b>日</>}<small>（{m}/{day}）</small>
     </span>
+  );
+}
+
+const md = (t: number) => { const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()}`; };
+
+/** 試験日から逆算した進み・遅れ */
+function PlanLine({ plan: p, late, newPerDay }: { plan: Plan; late: number; newPerDay: number }) {
+  const n = Math.abs(p.diff), days = Math.round(Math.abs(p.diffDays));
+  const state = p.remaining === 0 ? 'done' : !p.started ? 'new' : days < 1 ? 'even' : p.diff > 0 ? 'ahead' : 'behind';
+  const over = p.finish != null && p.finish > p.goal;
+  return (
+    <div className={`plan ${state}`}>
+      <b>
+        {state === 'done' ? '全問を1周しました'
+          : state === 'new' ? 'これから始めます'
+          : state === 'even' ? '予定どおり'
+          : `予定より${n}問（約${days}日分）${state === 'ahead' ? '進んでいます' : '遅れています'}`}
+      </b>
+      {p.remaining > 0 && (
+        <span>
+          残り{p.remaining}問を{md(p.goal)}までに終えるには <b>1日{p.needPerDay}問</b>
+          {p.pace != null && <>。最近は1日{p.pace.toFixed(1)}問{p.finish != null
+            ? <>で、このままだと{md(p.finish)}に終わります{over ? '（間に合いません）' : ''}</>
+            : ''}</>}
+        </span>
+      )}
+      {p.remaining > 0 && p.needPerDay > newPerDay && <span className="plan-warn">今の設定（1日{newPerDay}問）では足りません</span>}
+      {late > 0 && <span>昨日までの復習が{late}問たまっています</span>}
+    </div>
   );
 }

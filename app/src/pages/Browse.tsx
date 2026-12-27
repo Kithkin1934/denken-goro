@@ -3,7 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db, calcIds } from '../db';
 import { SUBJECTS, examSortKey, type Subject } from '../types';
 import { go } from '../App';
-import { dueLabel } from '../srs';
+import { dueLabel, effectiveDue, getExamDates } from '../srs';
 
 export default function Browse() {
   const [subject, setSubject] = useState<Subject>('理論');
@@ -38,7 +38,7 @@ export default function Browse() {
             {cards.map(({ c, s, calc }) => {
               const cls = !s ? '' : s.lastCorrect ? 'ok' : 'ng';
               const rate = s ? `${Math.round((s.corrects / s.attempts) * 100)}%` : '';
-              const next = s?.srs ? dueLabel(s.srs.due) : '';
+              const next = s?.srs ? dueLabel(effectiveDue(s.srs, c.id, getExamDates()[c.subject])) : '';
               return (
                 <button key={c.id} className={`qcell ${cls}`} onClick={() => go(`/card/${encodeURIComponent(c.id)}`)}>
                   {calc && <span className="calc-mark">計</span>}<b>{c.number}{c.sub ?? ''}</b><span>{rate}</span>{next && <span className="next">{next}</span>}

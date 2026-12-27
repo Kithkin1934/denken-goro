@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, buildQueue, calcIds, groupCards, recordAnswer, setCalc, setGoroRecalled, type Kind, type QueueMode } from '../db';
-import { dueLabel, ratingFor, ratingForCalc, review, type RatingName, type SrsState } from '../srs';
+import { dueLabel, effectiveDue, getExamDates, ratingFor, ratingForCalc, review, type RatingName, type SrsState } from '../srs';
 import type { Card } from '../types';
 import { go } from '../App';
 import { CardImages, cardTitle } from '../components/CardImages';
@@ -161,7 +161,7 @@ export default function Practice({ subject = null, count = 20, cardId, mode = 't
   const nextLabel = (flag: boolean) => {
     const dues = group.map((c) => {
       const l = logged.current[c.id];
-      return l ? review(l.prev, rate(isOk(c), flag, l.dur), l.at).due : Infinity;
+      return l ? effectiveDue(review(l.prev, rate(isOk(c), flag, l.dur), l.at), c.id, getExamDates()[c.subject]) : Infinity;
     });
     return dueLabel(Math.min(...dues));
   };

@@ -88,7 +88,7 @@ export const isLearning = (s?: SrsState) => !!s && (s.state === State.Learning |
  * - 解き直し中（間違えた直後など、数分〜数十分後に出す問題）は、その時刻が来てから
  * - それ以外は、今日が期限なら
  */
-export const isDueNow = (s: SrsState, now = Date.now()) => s.due <= (isLearning(s) ? now : endOfToday(now));
+export const isDueNow = (s: SrsState, due = s.due, now = Date.now()) => due <= (isLearning(s) ? now : endOfToday(now));
 
 export function endOfToday(now = Date.now()) {
   const d = new Date(now); d.setHours(23, 59, 59, 999); return d.getTime();
@@ -135,4 +135,74 @@ export function daysUntil(date: string | undefined, now = Date.now()): number | 
   const [y, m, d] = date.split('-').map(Number);
   if (!y || !m || !d) return null;
   return Math.round((new Date(y, m - 1, d).getTime() - startOfToday(now)) / 86400000);
+}
+
+// ---- 試験日に合わせた前倒しと、進み具合の試算 ----
+/** 試験前の仕上げの期間（日）。新しい問題はこの期間の前までに終え、期間中に全問をもう一度見直す */
+export const FINAL_DAYS = 14;
+/** 仕上げの出題は、前回解いた日から最低この日数はあける */
+const FINAL_GAP_DAYS = 7;
+
+const parseDay = (date: string) => { const [y, m, d] = date.split('-').map(Number); return new Date(y, m - 1, d).getTime(); };
+const addDays = (t: number, n: number) => { const d = new Date(t); d.setDate(d.getDate() + n); return d.getTime(); };
+const dayDiff = (a: number, b: number) => Math.round((startOfToday(b) - startOfToday(a)) / 86400000);
+/** 問題ごとに決まった数を作る（毎回同じ日になるように）。(a)(b) は同じ数にする */
+function hashOf(cardId: string): number {
+  let h = 2166136261;
+  for (const ch of cardId.replace(/-[ab]$/, '')) h = Math.imul(h ^ ch.codePointAt(0)!, 16777619);
+  return (h ^ (h >>> 15)) >>> 0;
+}
+
+/**
+ * 次に出す日時。FSRS の予定が試験日以降になる問題は、試験前の FINAL_DAYS 日間に散らして前倒しする。
+ * 保存してある予定は書き換えないので、試験日を変えればすぐ計算し直される。
+ * すでに仕上げの期間に入ってから解いた問題と、試験が終わった科目は FSRS の予定のまま
+ */
+export function effectiveDue(s: SrsState, cardId: string, examDate: string | undefined, now = Date.now()): number {
+  const left = daysUntil(examDate, now);
+  if (left == null || left < 0 || isLearning(s)) return s.due;
+  const exam = parseDay(examDate!);
+  if (s.due < exam) return s.due;
+  const last = s.last_review ?? 0;
+  if (last >= addDays(exam, -FINAL_DAYS)) return s.due;
+  const from = Math.max(addDays(exam, -FINAL_DAYS), addDays(startOfToday(last), FINAL_GAP_DAYS));
+  return addDays(from, hashOf(cardId) % Math.max(1, dayDiff(from, exam)));
+}
+
+export interface Plan {
+  started: boolean;        // 1問でも解いたか
+  diff: number;            // 予定との差（問）。プラスなら進み、マイナスなら遅れ
+  diffDays: number;        // 予定との差（日数分）
+  remaining: number;       // まだ解いていない問題
+  goal: number;            // 新しい問題を終える期限の日（この日を含む）
+  needPerDay: number;      // 期限に間に合わせるのに必要な、1日の新しい問題の数
+  pace: number | null;     // 最近（最大7日）の、1日に新しく解いた数
+  finish: number | null;   // 今のペースで解き終わる日
+}
+
+/**
+ * 進み具合の試算。初めて解いた日から、試験の FINAL_DAYS 日前までに全問を同じペースで1周する予定と比べる。
+ * 予定は昨日までの分で数える（朝開いたときに、今日の分だけ遅れて見えないように）
+ */
+export function planFor(total: number, firstAts: number[], examDate: string | undefined, now = Date.now()): Plan | null {
+  const left = daysUntil(examDate, now);
+  if (left == null || left <= 0 || total === 0) return null;
+  const today = startOfToday(now), exam = parseDay(examDate!);
+  const begin = firstAts.length ? startOfToday(Math.min(...firstAts)) : today;
+  const finalStart = addDays(exam, -FINAL_DAYS);
+  const end = begin < finalStart ? finalStart : exam;            // 予定の終わり（この日の前日まで）
+  const perDay = total / Math.max(1, dayDiff(begin, end));       // 予定の1日あたり
+  const elapsed = dayDiff(begin, today);
+  const diff = firstAts.length - Math.min(total, perDay * elapsed);
+  const remaining = total - firstAts.length;
+  const deadline = today < finalStart ? finalStart : exam;       // 仕上げの期間に入っていたら、試験前日まで
+  const span = Math.min(7, elapsed);
+  const since = addDays(today, -span);
+  const pace = span > 0 ? firstAts.filter((t) => t >= since && t < today).length / span : null;
+  return {
+    started: firstAts.length > 0, diff: Math.round(diff), diffDays: diff / perDay, remaining,
+    goal: addDays(deadline, -1),
+    needPerDay: Math.ceil(remaining / Math.max(1, dayDiff(today, deadline))),
+    pace, finish: pace && remaining ? addDays(today, Math.ceil(remaining / pace) - 1) : null,
+  };
 }
