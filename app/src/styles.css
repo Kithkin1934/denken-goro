@@ -244,6 +244,7 @@ button.danger { color: var(--ng); }
 .plan { margin: 10px 0; padding: 8px 12px; border-radius: 10px; font-size: 14px; background: #eef2fd; }
 .plan p { margin: 4px 0 0; }
 .plan.ahead, .plan.done { background: #e8f6ec; }
+.plan.risk { background: #fff5e0; }
 .plan.behind { background: #fdeeee; }
 .plan.behind > b, .plan-warn { color: var(--ng); }
 .subject-head { flex-wrap: wrap; row-gap: 4px; }

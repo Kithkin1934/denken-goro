@@ -183,7 +183,7 @@ export interface Plan {
   finalStage: boolean;     // 試験前の仕上げの期間に入っているか
   goal: number;            // 新しい問題を終える期限の日（この日を含む）
   needPerDay: number;      // 期限に間に合わせるのに必要な、1日の新しい問題の数
-  pace: number | null;     // 最近（最大7日）の、1日に新しく解いた数
+  pace: number | null;     // 最近（最大7日）の、1日に新しく解いた数。始めて3日たつまでは null
   finish: number | null;   // 今のペースで解き終わる日
 }
 
@@ -205,7 +205,10 @@ export function planFor(total: number, firstAts: number[], examDate: string | un
   const deadline = today < finalStart ? finalStart : exam;       // 仕上げの期間に入っていたら、試験前日まで
   const span = Math.min(7, elapsed);
   const since = addDays(today, -span);
-  const pace = span > 0 ? firstAts.filter((t) => t >= since && t < today).length / span : null;
+  // 始めて3日たつまでは、ペースを決めつけない。今日の分は、入れると上がるときだけ入れる（途中で下がって見えないように）
+  const recent = firstAts.filter((t) => t >= since && t < today).length;
+  const todayCount = firstAts.filter((t) => t >= today).length;
+  const pace = span >= 3 ? Math.max(recent / span, (recent + todayCount) / (span + 1)) : null;
   return {
     started: firstAts.length > 0, diff: Math.round(diff), diffDays: diff / perDay, remaining,
     exam, finalStage: today >= finalStart, goal: addDays(deadline, -1),

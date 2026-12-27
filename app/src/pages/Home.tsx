@@ -3,6 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db, calcIds, studyStreak, exportBackup, importBackup, importPackage, newStartedToday, sendReports, shareReports } from '../db';
 import { SUBJECTS } from '../types';
 import { daysUntil, effectiveDue, FINAL_DAYS, getExamDates, getNewPerDay, isDueNow, planFor, retrievability, setExamDate, setNewPerDay, startOfToday, type Plan } from '../srs';
+import { NEW_CHOICES, planText } from '../planText';
 import { go } from '../App';
 import { StatsSection } from './Stats';
 
@@ -252,47 +253,14 @@ function Countdown({ date }: { date?: string }) {
   );
 }
 
-const md = (t: number) => { const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()}`; };
-
-/** 1日に新しく解く数の選択肢 */
-const NEW_CHOICES = [5, 10, 15, 20, 30];
-
 /** 試験日から逆算した進み・遅れ */
-function PlanLine({ plan: p, late, newPerDay }: { plan: Plan; late: number; newPerDay: number }) {
-  const n = Math.abs(p.diff), days = Math.round(Math.abs(p.diffDays));
-  const state = p.remaining === 0 ? 'done' : !p.started ? 'new' : days < 1 ? 'even' : p.diff > 0 ? 'ahead' : 'behind';
-  const title = {
-    done: '新しい問題は全部解きました',
-    new: 'まだ始めていません',
-    even: 'ほぼ予定どおりです',
-    ahead: `予定より${n}問進んでいます（約${days}日分）`,
-    behind: `予定より${n}問遅れています（約${days}日分）`,
-  }[state];
-  const goal = p.finalStage ? `試験前日の${md(p.goal)}` : `試験の2週間前（${md(p.goal)}）`;
-  const enough = NEW_CHOICES.find((c) => c >= p.needPerDay);
-  let pace: string | null = null;
-  if (p.pace === 0) pace = '最近は、新しい問題を解いていません。';
-  else if (p.pace != null && p.finish != null) {
-    const head = `最近のペース（1日${p.pace < 1 ? '1問未満' : `約${Math.round(p.pace)}問`}）だと、`;
-    pace = head + (p.finish >= p.exam ? '試験日までに終わりません。'
-      : p.finish > p.goal ? `終わるのは${md(p.finish)}ごろで、試験前の復習の時間が足りなくなります。`
-      : `${md(p.finish)}ごろに終わります。`);
-  }
+function PlanLine({ plan, late, newPerDay }: { plan: Plan; late: number; newPerDay: number }) {
+  const { tone, title, lines, warn } = planText(plan, late, newPerDay);
   return (
-    <div className={`plan ${state}`}>
+    <div className={`plan ${tone}`}>
       <b>{title}</b>
-      {p.remaining > 0 && (
-        <>
-          <p>まだ解いていない問題は{p.remaining}問です。{goal}までに終えるには、<b>1日{p.needPerDay}問</b>解く必要があります。</p>
-          {pace && <p>{pace}</p>}
-          {p.needPerDay > newPerDay && (
-            <p className="plan-warn">
-              {enough ? `今の設定は1日${newPerDay}問です。${enough}問に増やしてください。` : `1日${NEW_CHOICES.at(-1)}問に増やしても、${goal}までには終わりません。`}
-            </p>
-          )}
-        </>
-      )}
-      {late > 0 && <p>昨日までにやる予定だった復習が、{late}問残っています。</p>}
+      {lines.map((l) => <p key={l}>{l}</p>)}
+      {warn && <p className="plan-warn">{warn}</p>}
     </div>
   );
 }
