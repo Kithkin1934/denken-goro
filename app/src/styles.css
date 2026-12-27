@@ -241,7 +241,8 @@ button.danger { color: var(--ng); }
 .countdown b { font-size: 20px; margin: 0 1px; }
 .countdown small { color: var(--muted); margin-left: 2px; }
 .countdown.soon { background: #fde8e8; color: var(--ng); }
-.plan { display: flex; flex-wrap: wrap; gap: 2px 12px; align-items: baseline; margin: 10px 0; padding: 8px 12px; border-radius: 10px; font-size: 14px; background: #eef2fd; }
+.plan { margin: 10px 0; padding: 8px 12px; border-radius: 10px; font-size: 14px; background: #eef2fd; }
+.plan p { margin: 4px 0 0; }
 .plan.ahead, .plan.done { background: #e8f6ec; }
 .plan.behind { background: #fdeeee; }
 .plan.behind > b, .plan-warn { color: var(--ng); }

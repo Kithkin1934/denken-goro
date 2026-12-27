@@ -179,6 +179,8 @@ export interface Plan {
   diff: number;            // 予定との差（問）。プラスなら進み、マイナスなら遅れ
   diffDays: number;        // 予定との差（日数分）
   remaining: number;       // まだ解いていない問題
+  exam: number;            // 試験日
+  finalStage: boolean;     // 試験前の仕上げの期間に入っているか
   goal: number;            // 新しい問題を終える期限の日（この日を含む）
   needPerDay: number;      // 期限に間に合わせるのに必要な、1日の新しい問題の数
   pace: number | null;     // 最近（最大7日）の、1日に新しく解いた数
@@ -206,7 +208,7 @@ export function planFor(total: number, firstAts: number[], examDate: string | un
   const pace = span > 0 ? firstAts.filter((t) => t >= since && t < today).length / span : null;
   return {
     started: firstAts.length > 0, diff: Math.round(diff), diffDays: diff / perDay, remaining,
-    goal: addDays(deadline, -1),
+    exam, finalStage: today >= finalStart, goal: addDays(deadline, -1),
     needPerDay: Math.ceil(remaining / Math.max(1, dayDiff(today, deadline))),
     pace, finish: pace && remaining ? addDays(today, Math.ceil(remaining / pace) - 1) : null,
   };
