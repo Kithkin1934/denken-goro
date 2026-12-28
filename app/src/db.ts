@@ -150,7 +150,7 @@ export function newStartedToday(stats: CardStat[], calc: Set<string>, subject: s
  * 出題する問題を選ぶ
  * - today: 今日が期限の問題（思い出せる確率が低い順）＋ 新しい問題（1日の上限まで）
  * - kind: goro は語呂の問題だけ、calc は計算問題に移した問題だけ
- * - weak: 苦手集中。解いたことのある問題を、正答率が低い順（同じなら思い出せる確率が低い順）に
+ * - weak: 苦手集中。解いたことのある問題を、正答率が低い順（同じなら思い出せる確率が低い順）に。問題数の上限（max）はかけない
  * - extra: 今日の分が終わったあとの追加。新しい問題と、思い出せる確率が低い問題から
  */
 export type QueueMode = 'today' | 'extra' | 'weak';
@@ -186,7 +186,7 @@ export async function buildQueue(subject: string | null, max: number, mode: Queu
     return seen
       .filter((x) => rate(x.c.id) < 1 || x.r < 0.9)
       .sort((a, b) => rate(a.c.id) - rate(b.c.id) || a.r - b.r)
-      .slice(0, max).map((x) => x.c);
+      .map((x) => x.c);
   }
   // extra: 新しい問題と、忘れかけている問題を交互に
   const weak = seen.filter((x) => x.due > end).sort((a, b) => a.r - b.r).map((x) => x.c);
