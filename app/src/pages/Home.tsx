@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db, calcIds, studyStreak, exportBackup, importBackup, importPackage, newStartedToday, sendReports, shareReports } from '../db';
+import { db, calcIds, studyStreak, exportBackup, importBackup, importPackage, newStartedToday, retryScores, sendReports, shareReports } from '../db';
 import { SUBJECTS } from '../types';
 import { daysUntil, effectiveDue, FINAL_DAYS, getExamDates, getNewPerDay, isDueNow, planFor, retrievability, setExamDate, setNewPerDay, startOfToday, type Plan } from '../srs';
 import { NEW_CHOICES, planText } from '../planText';
@@ -22,10 +22,11 @@ export default function Home() {
     const statList = await db.stats.toArray();
     const stats = new Map(statList.map((s) => [s.cardId, s]));
     const calc = await calcIds();
+    const retries = retryScores(await db.reviews.toArray());
     const now = Date.now();
     const subjects = SUBJECTS.map((subject) => {
       const cs = cards.filter((c) => c.subject === subject);
-      let tried = 0, attempts = 0, corrects = 0, due = 0, fresh = 0, rSum = 0, calcTotal = 0, calcDue = 0, late = 0;
+      let tried = 0, attempts = 0, corrects = 0, due = 0, fresh = 0, rSum = 0, calcTotal = 0, calcDue = 0, late = 0, retryN = 0, retryOk = 0;
       const firstAts: number[] = [];   // 語呂の問題を初めて解いた日時（進み具合の試算用）
       for (const c of cs) {
         const s = stats.get(c.id);
@@ -34,6 +35,8 @@ export default function Home() {
         if (isCalc) { calcTotal++; if (!s?.srs || isDueNow(s.srs, next, now)) calcDue++; }
         if (!s?.srs) { if (!isCalc) fresh++; continue; }
         tried++; attempts += s.attempts; corrects += s.corrects;
+        const re = retries.get(c.id);
+        if (re) { retryN += re.n; retryOk += re.ok; }
         if (!isCalc) {
           firstAts.push(s.firstAt ?? s.lastAt);
           if (isDueNow(s.srs, next, now)) due++;
@@ -47,6 +50,7 @@ export default function Home() {
         plan: planFor(cs.length - calcTotal, firstAts, examDates[subject], now), late,
         calcTotal, calcDue,   // 計算問題（語呂の復習とは別枠）
         rate: attempts ? corrects / attempts : null,
+        retryRate: retryN ? retryOk / retryN : null,   // 日を改めて解き直したときの正答率
         retention: tried ? rSum / tried : null,   // 解いたことのある問題の、今の平均の思い出せる確率
       };
     });
@@ -156,6 +160,7 @@ export default function Home() {
               <div><b>{s.tried}<small>/{s.total}</small></b><span>学習済み</span></div>
               <div><b>{s.retention == null ? '—' : `${Math.round(s.retention * 100)}%`}</b><span>定着度</span></div>
               <div><b>{s.rate == null ? '—' : `${Math.round(s.rate * 100)}%`}</b><span>正答率</span></div>
+              <div><b>{s.retryRate == null ? '—' : `${Math.round(s.retryRate * 100)}%`}</b><span>2回目以降の正答率</span></div>
             </div>
             {s.plan && <PlanLine plan={s.plan} late={s.late} newPerDay={newPerDay[s.subject]} />}
             <div className="subject-btns">

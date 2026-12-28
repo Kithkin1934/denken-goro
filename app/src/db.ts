@@ -140,6 +140,25 @@ export async function setGoroRecalled(cardId: string, at: number, recalled: bool
   });
 }
 
+/**
+ * 2回目以降の解答だけの成績（問題ごと）。
+ * 間違えた直後の出し直しは答えを見たばかりなので、前に解いた日と同じ日の解答は数えない
+ */
+export function retryScores(logs: Pick<ReviewLog, 'cardId' | 'at' | 'correct'>[]): Map<string, { n: number; ok: number }> {
+  const out = new Map<string, { n: number; ok: number }>();
+  const last = new Map<string, number>();
+  for (const l of [...logs].sort((a, b) => a.at - b.at)) {
+    const prev = last.get(l.cardId);
+    last.set(l.cardId, l.at);
+    if (prev == null || prev >= startOfToday(l.at)) continue;
+    const s = out.get(l.cardId) ?? { n: 0, ok: 0 };
+    s.n++;
+    if (l.correct) s.ok++;
+    out.set(l.cardId, s);
+  }
+  return out;
+}
+
 /** 今日その科目で新しく解き始めた問題の数（計算問題は数えない） */
 export function newStartedToday(stats: CardStat[], calc: Set<string>, subject: string): number {
   const start = startOfToday();
