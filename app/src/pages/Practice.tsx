@@ -16,6 +16,9 @@ interface Logged { at: number; dur: number; prev: SrsState | undefined }
 /** 問題の見出し（小問の記号なし） */
 const groupTitle = (c: Card) => `${c.subject} ${c.exam} 問${c.number}`;
 
+/** 苦手集中で、続けるか終わるかを聞く間隔（問） */
+const WEAK_BREAK = 20;
+
 export default function Practice({ subject = null, count = 20, cardId, mode = 'today', kind = 'goro' }: Props) {
   // 1組 = 1問。(a)(b) のある問題は小問をまとめて1組にし、同じ画面で続けて答える
   const [groups, setGroups] = useState<Card[][] | null>(null);
@@ -32,6 +35,8 @@ export default function Practice({ subject = null, count = 20, cardId, mode = 't
   const flash = (m: string) => { setToast(m); setTimeout(() => setToast(null), 2500); };
   const requeued = useRef(new Set<string>());
   const shownAt = useRef(Date.now());
+  const [rest, setRest] = useState({ gi: 0, results: 0 });   // 苦手集中: 最後に「続ける」を押した位置と、そのときの解答数
+  const [ended, setEnded] = useState(false);                 // 区切りで「終わる」を選んだ
 
   useEffect(() => {
     (async () => {
@@ -66,7 +71,7 @@ export default function Practice({ subject = null, count = 20, cardId, mode = 't
     );
   }
 
-  if (gi >= groups.length) {
+  if (ended || gi >= groups.length) {
     const ok = results.filter((r) => r.correct).length;
     const wrong = results.filter((r) => !r.correct);
     return (
@@ -89,6 +94,26 @@ export default function Practice({ subject = null, count = 20, cardId, mode = 't
         <div className="row">
           <button className="primary" onClick={() => go('/')}>ホームへ</button>
           {!cardId && <button onClick={() => location.reload()}>続けて解く</button>}
+        </div>
+      </div>
+    );
+  }
+
+  // 苦手集中は上限なしで出すので、20問ごとに続けるか終わるかを選べるようにする
+  if (mode === 'weak' && gi - rest.gi >= WEAK_BREAK) {
+    const part = results.slice(rest.results);
+    return (
+      <div className="page">
+        <header className="top"><h1>{gi}問解きました</h1></header>
+        <div className="panel result-sum">
+          <div className="big">{part.filter((r) => r.correct).length} / {part.length}</div>
+          <div className="muted">今回の{WEAK_BREAK}問の正解（小問は1つずつ、やり直しを含む）</div>
+          <p>残り {groups.length - gi}問</p>
+        </div>
+        <div className="row">
+          {/* 休んでいた時間を次の問題の解答時間に入れない */}
+          <button className="primary" onClick={() => { shownAt.current = Date.now(); setRest({ gi, results: results.length }); }}>続ける</button>
+          <button onClick={() => setEnded(true)}>終わる</button>
         </div>
       </div>
     );
